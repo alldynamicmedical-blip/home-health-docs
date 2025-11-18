@@ -10,10 +10,8 @@ export default function Home() {
   const [isRecording, setIsRecording] = useState(false);
   const [isSupported, setIsSupported] = useState(false);
 
-  // Keep a reference to the SpeechRecognition instance
   const recognitionRef = useRef<any | null>(null);
 
-  // Set up SpeechRecognition on the client
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -54,14 +52,17 @@ export default function Home() {
     };
 
     recognition.onend = () => {
-      // Automatically mark recording as stopped when recognition ends
       setIsRecording(false);
     };
 
     recognitionRef.current = recognition;
 
     return () => {
-      recognition.stop();
+      try {
+        recognition.stop();
+      } catch {
+        // ignore
+      }
       recognitionRef.current = null;
     };
   }, []);
@@ -75,7 +76,6 @@ export default function Home() {
     try {
       recognitionRef.current.start();
     } catch (err) {
-      // Some browsers throw if start() is called twice
       console.error("Error starting recognition:", err);
       setIsRecording(false);
     }
@@ -97,11 +97,16 @@ export default function Home() {
     setErrorMsg("");
     setGeneratedNote("");
 
+    if (!dictation.trim()) {
+      setErrorMsg("Please add some dictation text first.");
+      setLoading(false);
+      return;
+    }
+
     try {
       const res = await fetch("/api/generate-note", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // IMPORTANT: this sends your full dictation text to the backend
         body: JSON.stringify({ dictation }),
       });
 
@@ -122,19 +127,21 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-slate-100 flex justify-center p-4">
       <div className="w-full max-w-4xl bg-white shadow-md rounded-2xl p-6 space-y-6">
-        <h1 className="text-2xl font-semibold">
-          Home Health AI Documentation – Dictation MVP
-        </h1>
-        <p className="text-sm text-slate-600">
-          Dictate your full skilled nursing visit note in one box (include
-          patient name, age, diagnosis, OASIS-style details, diet, pharmacy
-          location, doctor notes, time in/out, frequency, etc.), then click
-          &quot;Generate Note&quot; to format it.
-        </p>
+        <header className="space-y-1">
+          <h1 className="text-3xl font-bold text-slate-900">
+            Home Health AI Documentation – Dictation MVP
+          </h1>
+          <p className="text-sm text-slate-700">
+            Dictate your full skilled nursing visit (OASIS-style) in one box:
+            patient, diagnosis, diet, pharmacy, MD, time in/out, assessment,
+            interventions, teaching, and plan. Then generate a clean, formatted
+            note.
+          </p>
+        </header>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <section className="space-y-2">
-            <label className="font-semibold text-sm block">
+            <label className="font-semibold text-sm text-slate-900 block">
               Dictation (free text or voice)
             </label>
 
@@ -143,7 +150,7 @@ export default function Home() {
                 type="button"
                 onClick={handleStartRecording}
                 disabled={!isSupported || isRecording}
-                className="px-3 py-2 rounded-xl text-sm text-white bg-blue-600 disabled:opacity-50"
+                className="px-3 py-2 rounded-xl text-sm text-white bg-blue-700 disabled:opacity-50"
               >
                 {isRecording ? "Recording..." : "Start Recording"}
               </button>
@@ -151,13 +158,13 @@ export default function Home() {
                 type="button"
                 onClick={handleStopRecording}
                 disabled={!isRecording}
-                className="px-3 py-2 rounded-xl text-sm text-white bg-red-600 disabled:opacity-50"
+                className="px-3 py-2 rounded-xl text-sm text-white bg-red-700 disabled:opacity-50"
               >
                 Stop Recording
               </button>
               {!isSupported && (
                 <span className="text-xs text-red-600">
-                  Browser does not support speech recognition (try Chrome).
+                  Speech recognition not supported (best in Chrome desktop).
                 </span>
               )}
             </div>
@@ -165,8 +172,8 @@ export default function Home() {
             <textarea
               value={dictation}
               onChange={(e) => setDictation(e.target.value)}
-              placeholder="Example: SN visit for John Doe, 72 y/o male with CHF and DM2. Time in 1400, time out 1530. Patient lives alone in 1-story home, daughter checks in twice weekly. Pharmacy is CVS on Main St in Pasadena. Primary MD Dr. Smith, cardiology Dr. Lee. Patient on low-sodium diet, reports fair adherence. Code status Full Code. Chief complaint shortness of breath with exertion and bilateral leg swelling. Health history includes CHF, DM2, HTN, CKD stage 3..."
-              className="w-full border rounded-xl p-3 min-h-[220px] resize-vertical"
+              placeholder="Example: SN visit for John Doe, 72 y/o male with CHF and DM2. Time in 1400, time out 1530. Patient lives alone in 1-story home, daughter checks twice weekly. Pharmacy CVS on Main St in Pasadena. Primary MD Dr. Smith, cardiology Dr. Lee. Low-sodium diet, fair adherence. Full Code. Chief complaint SOB with exertion and BLE edema. Health history CHF, DM2, HTN, CKD3..."
+              className="w-full border border-slate-700 bg-white text-slate-900 placeholder-slate-400 rounded-xl p-3 min-h-[220px] resize-vertical focus:outline-none focus:ring-2 focus:ring-slate-900"
             />
           </section>
 
@@ -179,7 +186,7 @@ export default function Home() {
             <button
               type="submit"
               disabled={loading || !dictation.trim()}
-              className="px-4 py-2 rounded-xl border bg-slate-900 text-white text-sm disabled:opacity-60"
+              className="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold disabled:opacity-60"
             >
               {loading ? "Generating..." : "Generate Note"}
             </button>
@@ -187,15 +194,22 @@ export default function Home() {
         </form>
 
         <section className="space-y-2">
-          <h2 className="font-semibold text-lg">Generated OASIS-Style Note</h2>
+          <h2 className="text-xl font-bold text-slate-900">
+            Generated OASIS-Style Note
+          </h2>
           <textarea
             readOnly
             value={generatedNote}
             placeholder="Your AI-generated OASIS-style skilled nursing note will appear here."
-            className="w-full border rounded-xl p-3 min-h-[260px] whitespace-pre-wrap"
+            className="w-full border border-slate-700 bg-white text-slate-900 placeholder-slate-400 rounded-xl p-3 min-h-[260px] whitespace-pre-wrap focus:outline-none"
           />
         </section>
       </div>
     </main>
   );
 }
+
+
+
+
+
